@@ -5,65 +5,104 @@ import 'firebase_service.dart';
 
 class FirestoreService {
 
-  // Ajouter un objet perdu
-  Future<void> addLostItem(LostItem item) async {
-    await FirebaseService.lostItems.add(item.toMap());
+  // Instance
+  final FirebaseFirestore db = FirebaseService.db;
+
+  // =================================
+  // 1. LOST ITEMS
+  // =================================
+
+  // Add Lost Item
+  Future<String> addLostItem(LostItem item) async {
+
+    DocumentReference doc =
+        await FirebaseService.lostItems.add(item.toLostMap());
+
+    return doc.id;
   }
 
-  // Ajouter un objet trouvé
-  Future<void> addFoundItem(LostItem item) async {
-    await FirebaseService.foundItems.add(item.toMap());
-  }
-
-  // Récupérer les objets perdus
+  // Get Lost Items
   Stream<List<LostItem>> getLostItems() {
+
     return FirebaseService.lostItems
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
+
       return snapshot.docs.map((doc) {
-        return LostItem.fromMap(
+
+        return LostItem.fromLostMap(
           doc.data() as Map<String, dynamic>,
           doc.id,
         );
+
       }).toList();
+
     });
   }
 
-  // Récupérer les objets trouvés
+  // Update Lost Item
+  Future<void> updateLostItem(
+      String id, Map<String, dynamic> data) async {
+
+    data['updatedAt'] = Timestamp.now();
+
+    await FirebaseService.lostItems.doc(id).update(data);
+  }
+
+  // Delete Lost Item
+  Future<void> deleteLostItem(String id) async {
+
+    await FirebaseService.lostItems.doc(id).delete();
+  }
+
+
+  // =================================
+  // 2. FOUND ITEMS
+  // =================================
+
+  // Add Found Item
+  Future<String> addFoundItem(LostItem item) async {
+
+    DocumentReference doc =
+        await FirebaseService.foundItems.add(item.toFoundMap());
+
+    return doc.id;
+  }
+
+  // Get Found Items
   Stream<List<LostItem>> getFoundItems() {
+
     return FirebaseService.foundItems
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
+
       return snapshot.docs.map((doc) {
-        return LostItem.fromMap(
+
+        return LostItem.fromFoundMap(
           doc.data() as Map<String, dynamic>,
           doc.id,
         );
+
       }).toList();
+
     });
   }
 
-  // Modifier un objet perdu
-  Future<void> updateLostItem(
-      String id, Map<String, dynamic> data) async {
-    await FirebaseService.lostItems.doc(id).update(data);
-  }
-
-  // Modifier un objet trouvé
+  // Update Found Item
   Future<void> updateFoundItem(
       String id, Map<String, dynamic> data) async {
+
+    data['updatedAt'] = Timestamp.now();
+
     await FirebaseService.foundItems.doc(id).update(data);
   }
 
-  // Supprimer un objet perdu
-  Future<void> deleteLostItem(String id) async {
-    await FirebaseService.lostItems.doc(id).delete();
-  }
-
-  // Supprimer un objet trouvé
+  // Delete Found Item
   Future<void> deleteFoundItem(String id) async {
+
     await FirebaseService.foundItems.doc(id).delete();
   }
+
 }
