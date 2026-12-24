@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "527950233230",
+    "project_id": "smartcompus-71121",
+    "storage_bucket": "smartcompus-71121.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:527950233230:android:0aa9bcdfb79365753393df",
+        "android_client_info": {
+          "package_name": "com.example.smart_compus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDi89vnr7chrOomIqzIiD3Sag3YpHGt0gk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
