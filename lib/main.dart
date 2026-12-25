@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
+
 import 'screens/home_screen.dart';
+
+import 'screens/auth/auth_gate.dart';
+
 
 void main() async {
 WidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +16,13 @@ options: DefaultFirebaseOptions.currentPlatform,
 );
 
 runApp(const MyApp());
+
+     runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: const Color(0xFF1565C0)),
+    home: const AuthGate(),
+  )); 
+
 }
 
 class MyApp extends StatelessWidget {

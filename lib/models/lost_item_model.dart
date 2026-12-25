@@ -12,6 +12,7 @@ class LostItem {
   final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
+  
 
   LostItem({
     this.id,
@@ -24,6 +25,7 @@ class LostItem {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+  
   });
 
   // Convert LostItem to Firestore Map
