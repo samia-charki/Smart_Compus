@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../models/lost_item_model.dart';
@@ -46,7 +48,6 @@ class AnnouncementsScreen extends StatelessWidget {
           children: [
 
             // LOST ITEMS
-
             StreamBuilder<List<LostItem>>(
               stream: firestoreService.getLostItems(),
               builder: (context, snapshot) {
@@ -68,14 +69,15 @@ class AnnouncementsScreen extends StatelessWidget {
 
                 if (items.isEmpty) {
                   return const Center(
-                    child: Text('Aucun objet perdu pour le moment'),
+                    child: Text(
+                      'Aucun objet perdu pour le moment',
+                    ),
                   );
                 }
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: items.length,
-
                   itemBuilder: (context, index) {
                     return ItemCard(item: items[index]);
                   },
@@ -84,7 +86,6 @@ class AnnouncementsScreen extends StatelessWidget {
             ),
 
             // FOUND ITEMS
-
             StreamBuilder<List<LostItem>>(
               stream: firestoreService.getFoundItems(),
               builder: (context, snapshot) {
@@ -106,14 +107,15 @@ class AnnouncementsScreen extends StatelessWidget {
 
                 if (items.isEmpty) {
                   return const Center(
-                    child: Text('Aucun objet trouvé pour le moment'),
+                    child: Text(
+                      'Aucun objet trouvé pour le moment',
+                    ),
                   );
                 }
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: items.length,
-
                   itemBuilder: (context, index) {
                     return ItemCard(item: items[index]);
                   },
@@ -132,7 +134,6 @@ class AnnouncementsScreen extends StatelessWidget {
 // =================================
 
 class ItemCard extends StatelessWidget {
-
   final LostItem item;
 
   const ItemCard({
@@ -140,13 +141,63 @@ class ItemCard extends StatelessWidget {
     required this.item,
   });
 
+  // DISPLAY BASE64 OR OLD IMAGE URL
+  Widget displayImage() {
+    if (item.imageUrl == null || item.imageUrl!.isEmpty) {
+      return imagePlaceholder();
+    }
+
+    final imageData = item.imageUrl!;
+
+    // OLD IMAGE URL
+    if (imageData.startsWith('http://') ||
+        imageData.startsWith('https://')) {
+      return Image.network(
+        imageData,
+        height: 190,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return imagePlaceholder();
+        },
+      );
+    }
+
+    // NEW BASE64 IMAGE
+    try {
+      return Image.memory(
+        base64Decode(imageData),
+        height: 190,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return imagePlaceholder();
+        },
+      );
+    } catch (e) {
+      return imagePlaceholder();
+    }
+  }
+
+  // IMAGE PLACEHOLDER
+  Widget imagePlaceholder() {
+    return Container(
+      height: 150,
+      width: double.infinity,
+      color: const Color(0xFFE8ECF5),
+      child: const Icon(
+        Icons.image_outlined,
+        size: 55,
+        color: Colors.grey,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       elevation: 2,
-
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
       ),
@@ -156,50 +207,14 @@ class ItemCard extends StatelessWidget {
         children: [
 
           // IMAGE
-
-          if (item.imageUrl != null &&
-              item.imageUrl!.isNotEmpty)
-
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(16),
-              ),
-
-              child: Image.network(
-                item.imageUrl!,
-                height: 190,
-                width: double.infinity,
-                fit: BoxFit.cover,
-
-                errorBuilder: (context, error, stackTrace) {
-                  return const SizedBox(
-                    height: 190,
-                    child: Center(
-                      child: Icon(
-                        Icons.broken_image,
-                        size: 50,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            )
-
-          else
-
-            Container(
-              height: 150,
-              width: double.infinity,
-              color: const Color(0xFFE8ECF5),
-              child: const Icon(
-                Icons.image_outlined,
-                size: 55,
-                color: Colors.grey,
-              ),
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(16),
             ),
+            child: displayImage(),
+          ),
 
           // INFORMATION
-
           Padding(
             padding: const EdgeInsets.all(16),
 
@@ -234,9 +249,7 @@ class ItemCard extends StatelessWidget {
                       color: Color(0xFF3157D5),
                       size: 20,
                     ),
-
                     const SizedBox(width: 6),
-
                     Expanded(
                       child: Text(item.location),
                     ),
@@ -252,9 +265,7 @@ class ItemCard extends StatelessWidget {
                       color: Color(0xFF3157D5),
                       size: 20,
                     ),
-
                     const SizedBox(width: 6),
-
                     Text(
                       '${item.date.day}/${item.date.month}/${item.date.year}',
                     ),
@@ -268,12 +279,10 @@ class ItemCard extends StatelessWidget {
                     horizontal: 12,
                     vertical: 6,
                   ),
-
                   decoration: BoxDecoration(
                     color: Colors.green.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                   ),
-
                   child: Text(
                     item.status,
                     style: const TextStyle(

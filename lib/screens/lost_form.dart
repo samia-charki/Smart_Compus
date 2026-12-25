@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,756 +7,762 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/lost_item_model.dart';
 import '../services/firestore_service.dart';
 import '../services/image_picker_service.dart';
-import '../services/storage_service.dart';
 
 class LostForm extends StatefulWidget {
-  const LostForm({super.key});
+const LostForm({super.key});
 
-  @override
-  State<LostForm> createState() => _LostFormState();
+@override
+State<LostForm> createState() => _LostFormState();
 }
 
 class _LostFormState extends State<LostForm> {
-  final _formKey = GlobalKey<FormState>();
+final _formKey = GlobalKey<FormState>();
 
-  final titleController = TextEditingController();
-  final descriptionController = TextEditingController();
-  final locationController = TextEditingController();
+final titleController = TextEditingController();
+final descriptionController = TextEditingController();
+final locationController = TextEditingController();
 
-  final FirestoreService firestoreService = FirestoreService();
+final FirestoreService firestoreService = FirestoreService();
 
-  final ImagePickerService imagePickerService =
-      ImagePickerService();
+final ImagePickerService imagePickerService =
+ImagePickerService();
 
-  final StorageService storageService = StorageService();
+File? selectedImage;
 
-  File? selectedImage;
+DateTime selectedDate = DateTime.now();
 
-  DateTime selectedDate = DateTime.now();
+bool isLoading = false;
 
-  bool isLoading = false;
+final Color primaryColor = const Color(0xFF3157D5);
 
-  final Color primaryColor = const Color(0xFF3157D5);
+// =================================
+// SELECT DATE
+// =================================
 
-  // =================================
-  // SELECT DATE
-  // =================================
+Future<void> selectDate() async {
+final date = await showDatePicker(
+context: context,
+initialDate: selectedDate,
+firstDate: DateTime(2020),
+lastDate: DateTime.now(),
+builder: (context, child) {
+return Theme(
+data: Theme.of(context).copyWith(
+colorScheme: ColorScheme.light(
+primary: primaryColor,
+onPrimary: Colors.white,
+),
+),
+child: child!,
+);
+},
+);
 
-  Future<void> selectDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: primaryColor,
-              onPrimary: Colors.white,
+if (date != null) {
+  setState(() {
+    selectedDate = date;
+  });
+}
+
+}
+
+// =================================
+// PICK IMAGE FROM GALLERY
+// =================================
+
+Future<void> pickImageFromGallery() async {
+final image =
+await imagePickerService.pickImageFromGallery();
+
+if (image != null && mounted) {
+  setState(() {
+    selectedImage = image;
+  });
+}
+
+}
+
+// =================================
+// PICK IMAGE FROM CAMERA
+// =================================
+
+Future<void> pickImageFromCamera() async {
+final image =
+await imagePickerService.pickImageFromCamera();
+
+if (image != null && mounted) {
+  setState(() {
+    selectedImage = image;
+  });
+}
+
+}
+
+// =================================
+// SHOW IMAGE OPTIONS
+// =================================
+
+void showImageOptions() {
+showModalBottomSheet(
+context: context,
+builder: (context) {
+return SafeArea(
+child: Wrap(
+children: [
+ListTile(
+leading: Icon(
+Icons.photo_library,
+color: primaryColor,
+),
+title: const Text(
+'Choisir depuis la galerie',
+),
+onTap: () {
+Navigator.pop(context);
+pickImageFromGallery();
+},
+),
+
+          ListTile(
+            leading: Icon(
+              Icons.camera_alt,
+              color: primaryColor,
             ),
+            title: const Text(
+              'Prendre une photo',
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              pickImageFromCamera();
+            },
           ),
-          child: child!,
-        );
-      },
+        ],
+      ),
     );
+  },
+);
 
-    if (date != null) {
-      setState(() {
-        selectedDate = date;
-      });
-    }
+}
+
+// =================================
+// DELETE SELECTED IMAGE
+// =================================
+
+void removeSelectedImage() {
+setState(() {
+selectedImage = null;
+});
+}
+
+// =================================
+// PUBLISH LOST ITEM
+// =================================
+
+Future<void> publishLostItem() async {
+if (!_formKey.currentState!.validate()) return;
+
+final user = FirebaseAuth.instance.currentUser;
+
+if (user == null) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('Veuillez vous connecter.'),
+    ),
+  );
+  return;
+}
+
+setState(() => isLoading = true);
+
+try {
+  final now = DateTime.now();
+
+  // Convert image to Base64
+  String? imageBase64;
+
+  if (selectedImage != null) {
+    final imageBytes = await selectedImage!.readAsBytes();
+
+    imageBase64 = base64Encode(imageBytes);
   }
 
-  // =================================
-  // PICK IMAGE FROM GALLERY
-  // =================================
+  // Create Lost Item
+  final item = LostItem(
+    title: titleController.text.trim(),
+    description: descriptionController.text.trim(),
+    location: locationController.text.trim(),
+    date: selectedDate,
+    userId: user.uid,
+    status: 'Active',
+    createdAt: now,
+    updatedAt: now,
+    imageUrl: imageBase64,
+  );
 
-  Future<void> pickImageFromGallery() async {
-    final image =
-        await imagePickerService.pickImageFromGallery();
+  // Save directly in Firestore
+  await firestoreService.addLostItem(item);
 
-    if (image != null && mounted) {
-      setState(() {
-        selectedImage = image;
-      });
-    }
+  if (!mounted) return;
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text(
+        'Annonce publiée avec succès !',
+      ),
+    ),
+  );
+
+  Navigator.pop(context);
+
+} catch (e) {
+  if (!mounted) return;
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text('Erreur : $e'),
+    ),
+  );
+} finally {
+  if (mounted) {
+    setState(() => isLoading = false);
   }
+}
 
-  // =================================
-  // PICK IMAGE FROM CAMERA
-  // =================================
+}
 
-  Future<void> pickImageFromCamera() async {
-    final image =
-        await imagePickerService.pickImageFromCamera();
+// =================================
+// DISPOSE
+// =================================
 
-    if (image != null && mounted) {
-      setState(() {
-        selectedImage = image;
-      });
-    }
-  }
+@override
+void dispose() {
+titleController.dispose();
+descriptionController.dispose();
+locationController.dispose();
 
-  // =================================
-  // SHOW IMAGE OPTIONS
-  // =================================
+super.dispose();
 
-  void showImageOptions() {
-    showModalBottomSheet(
-      context: context,
-      builder: (context) {
-        return SafeArea(
-          child: Wrap(
-            children: [
-              ListTile(
-                leading: Icon(
-                  Icons.photo_library,
-                  color: primaryColor,
-                ),
-                title: const Text(
-                  'Choisir depuis la galerie',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  pickImageFromGallery();
-                },
+}
+
+// =================================
+// INPUT DECORATION
+// =================================
+
+InputDecoration inputDecoration({
+required String label,
+required IconData icon,
+String? hint,
+}) {
+return InputDecoration(
+labelText: label,
+hintText: hint,
+prefixIcon: Icon(
+icon,
+color: primaryColor,
+),
+filled: true,
+fillColor: const Color(0xFFF5F7FC),
+
+  border: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide.none,
+  ),
+
+  enabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: const BorderSide(
+      color: Color(0xFFE5E9F2),
+    ),
+  ),
+
+  focusedBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(
+      color: primaryColor,
+      width: 1.5,
+    ),
+  ),
+
+  errorBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: const BorderSide(
+      color: Colors.red,
+    ),
+  ),
+
+  focusedErrorBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: const BorderSide(
+      color: Colors.red,
+    ),
+  ),
+
+  contentPadding: const EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 18,
+  ),
+);
+
+}
+
+// =================================
+// BUILD
+// =================================
+
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+backgroundColor: const Color(0xFFF4F6FB),
+
+  appBar: AppBar(
+    title: const Text(
+      'Objet perdu',
+      style: TextStyle(
+        fontWeight: FontWeight.bold,
+        color: Colors.white,
+      ),
+    ),
+    backgroundColor: primaryColor,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    centerTitle: true,
+  ),
+
+  body: SingleChildScrollView(
+    padding: const EdgeInsets.all(20),
+
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+
+        // HEADER
+
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xFF3157D5),
+                Color(0xFF6385F5),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Icon(
+                Icons.search,
+                color: Colors.white,
+                size: 38,
               ),
 
-              ListTile(
-                leading: Icon(
-                  Icons.camera_alt,
-                  color: primaryColor,
+              SizedBox(height: 14),
+
+              Text(
+                'Vous avez perdu un objet ?',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
-                title: const Text(
-                  'Prendre une photo',
+              ),
+
+              SizedBox(height: 8),
+
+              Text(
+                'Remplissez les informations ci-dessous pour publier votre annonce et faciliter la recherche.',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  height: 1.5,
                 ),
-                onTap: () {
-                  Navigator.pop(context);
-                  pickImageFromCamera();
-                },
               ),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  // =================================
-  // DELETE SELECTED IMAGE
-  // =================================
-
-  void removeSelectedImage() {
-    setState(() {
-      selectedImage = null;
-    });
-  }
-
-  // =================================
-  // PUBLISH LOST ITEM
-  // =================================
-
-  Future<void> publishLostItem() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Veuillez vous connecter.'),
         ),
-      );
-      return;
-    }
 
-    setState(() => isLoading = true);
+        const SizedBox(height: 25),
 
-    try {
-      final now = DateTime.now();
-
-      String? imageUrl;
-
-      // Upload image if selected
-      if (selectedImage != null) {
-        imageUrl = await storageService.uploadItemImage(
-          selectedImage!,
-          'lost',
-        );
-      }
-
-      final item = LostItem(
-        title: titleController.text.trim(),
-        description: descriptionController.text.trim(),
-        location: locationController.text.trim(),
-        date: selectedDate,
-        userId: user.uid,
-        status: 'Active',
-        createdAt: now,
-        updatedAt: now,
-        imageUrl: imageUrl,
-      );
-
-      await firestoreService.addLostItem(item);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Annonce publiée avec succès !',
-          ),
-        ),
-      );
-
-      Navigator.pop(context);
-
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur : $e'),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
-    }
-  }
-
-  // =================================
-  // DISPOSE
-  // =================================
-
-  @override
-  void dispose() {
-    titleController.dispose();
-    descriptionController.dispose();
-    locationController.dispose();
-
-    super.dispose();
-  }
-
-  // =================================
-  // INPUT DECORATION
-  // =================================
-
-  InputDecoration inputDecoration({
-    required String label,
-    required IconData icon,
-    String? hint,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      prefixIcon: Icon(
-        icon,
-        color: primaryColor,
-      ),
-      filled: true,
-      fillColor: const Color(0xFFF5F7FC),
-
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: Color(0xFFE5E9F2),
-        ),
-      ),
-
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: primaryColor,
-          width: 1.5,
-        ),
-      ),
-
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: Colors.red,
-        ),
-      ),
-
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: Colors.red,
-        ),
-      ),
-
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 18,
-      ),
-    );
-  }
-
-  // =================================
-  // BUILD
-  // =================================
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F6FB),
-
-      appBar: AppBar(
-        title: const Text(
-          'Objet perdu',
+        const Text(
+          'Informations de l’objet',
           style: TextStyle(
+            fontSize: 19,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: Color(0xFF202B45),
           ),
         ),
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: true,
-      ),
 
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        const SizedBox(height: 6),
 
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        const Text(
+          'Veuillez renseigner les détails de votre objet.',
+          style: TextStyle(
+            color: Colors.grey,
+            fontSize: 13,
+          ),
+        ),
 
-            // HEADER
+        const SizedBox(height: 20),
 
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF3157D5),
-                    Color(0xFF6385F5),
-                  ],
+        // FORM CARD
+
+        Container(
+          padding: const EdgeInsets.all(20),
+
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 15,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+
+          child: Form(
+            key: _formKey,
+
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+
+                // IMAGE SECTION
+
+                const Text(
+                  'Photo de l’objet',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(20),
-              ),
 
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Icon(
-                    Icons.search,
-                    color: Colors.white,
-                    size: 38,
-                  ),
+                const SizedBox(height: 10),
 
-                  SizedBox(height: 14),
+                GestureDetector(
+                  onTap: showImageOptions,
 
-                  Text(
-                    'Vous avez perdu un objet ?',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
+                  child: Container(
+                    width: double.infinity,
+                    height: 180,
 
-                  SizedBox(height: 8),
-
-                  Text(
-                    'Remplissez les informations ci-dessous pour publier votre annonce et faciliter la recherche.',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 25),
-
-            const Text(
-              'Informations de l’objet',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF202B45),
-              ),
-            ),
-
-            const SizedBox(height: 6),
-
-            const Text(
-              'Veuillez renseigner les détails de votre objet.',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // FORM CARD
-
-            Container(
-              padding: const EdgeInsets.all(20),
-
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha:0.04),
-                    blurRadius: 15,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-
-              child: Form(
-                key: _formKey,
-
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-
-                    // IMAGE SECTION
-
-                    const Text(
-                      'Photo de l’objet',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F7FC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFFE5E9F2),
                       ),
                     ),
 
-                    const SizedBox(height: 10),
+                    child: selectedImage != null
 
-                    GestureDetector(
-                      onTap: showImageOptions,
+                        ? ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(14),
 
-                      child: Container(
-                        width: double.infinity,
-                        height: 180,
-
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF5F7FC),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: const Color(0xFFE5E9F2),
-                          ),
-                        ),
-
-                        child: selectedImage != null
-
-                            ? ClipRRect(
-                                borderRadius:
-                                    BorderRadius.circular(14),
-
-                                child: Image.file(
-                                  selectedImage!,
-                                  width: double.infinity,
-                                  height: 180,
-                                  fit: BoxFit.cover,
-                                ),
-                              )
-
-                            : Column(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-
-                                children: [
-                                  Icon(
-                                    Icons.add_a_photo_outlined,
-                                    size: 40,
-                                    color: primaryColor,
-                                  ),
-
-                                  const SizedBox(height: 10),
-
-                                  const Text(
-                                    'Ajouter une photo',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 5),
-
-                                  const Text(
-                                    'Galerie ou caméra',
-                                    style: TextStyle(
-                                      color: Colors.grey,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                      ),
-                    ),
-
-                    if (selectedImage != null)
-                      Align(
-                        alignment: Alignment.centerRight,
-
-                        child: TextButton.icon(
-                          onPressed: removeSelectedImage,
-
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            color: Colors.red,
-                          ),
-
-                          label: const Text(
-                            'Supprimer la photo',
-                            style: TextStyle(
-                              color: Colors.red,
+                            child: Image.file(
+                              selectedImage!,
+                              width: double.infinity,
+                              height: 180,
+                              fit: BoxFit.cover,
                             ),
+                          )
+
+                        : Column(
+                            mainAxisAlignment:
+                                MainAxisAlignment.center,
+
+                            children: [
+                              Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 40,
+                                color: primaryColor,
+                              ),
+
+                              const SizedBox(height: 10),
+
+                              const Text(
+                                'Ajouter une photo',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+
+                              const SizedBox(height: 5),
+
+                              const Text(
+                                'Galerie ou caméra',
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
+                  ),
+                ),
+
+                if (selectedImage != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+
+                    child: TextButton.icon(
+                      onPressed: removeSelectedImage,
+
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.red,
+                      ),
+
+                      label: const Text(
+                        'Supprimer la photo',
+                        style: TextStyle(
+                          color: Colors.red,
                         ),
                       ),
-
-                    const SizedBox(height: 22),
-
-                    // TITLE
-
-                    const Text(
-                      'Nom de l’objet',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
                     ),
+                  ),
 
-                    const SizedBox(height: 10),
+                const SizedBox(height: 22),
 
-                    TextFormField(
-                      controller: titleController,
+                // TITLE
 
-                      decoration: inputDecoration(
-                        label: 'Nom de l’objet',
-                        hint: 'Ex : Téléphone, portefeuille...',
-                        icon: Icons.inventory_2_outlined,
-                      ),
+                const Text(
+                  'Nom de l’objet',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
 
-                      validator: (value) {
-                        if (value == null ||
-                            value.trim().isEmpty) {
-                          return 'Veuillez saisir le nom de l’objet';
-                        }
+                const SizedBox(height: 10),
 
-                        return null;
-                      },
-                    ),
+                TextFormField(
+                  controller: titleController,
 
-                    const SizedBox(height: 22),
+                  decoration: inputDecoration(
+                    label: 'Nom de l’objet',
+                    hint: 'Ex : Téléphone, portefeuille...',
+                    icon: Icons.inventory_2_outlined,
+                  ),
 
-                    // DESCRIPTION
+                  validator: (value) {
+                    if (value == null ||
+                        value.trim().isEmpty) {
+                      return 'Veuillez saisir le nom de l’objet';
+                    }
 
-                    const Text(
-                      'Description',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
+                    return null;
+                  },
+                ),
 
-                    const SizedBox(height: 10),
+                const SizedBox(height: 22),
 
-                    TextFormField(
-                      controller: descriptionController,
-                      maxLines: 4,
+                // DESCRIPTION
 
-                      decoration: inputDecoration(
-                        label: 'Description',
-                        hint: 'Décrivez votre objet...',
-                        icon: Icons.description_outlined,
-                      ),
+                const Text(
+                  'Description',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
 
-                      validator: (value) {
-                        if (value == null ||
-                            value.trim().isEmpty) {
-                          return 'Veuillez saisir une description';
-                        }
+                const SizedBox(height: 10),
 
-                        return null;
-                      },
-                    ),
+                TextFormField(
+                  controller: descriptionController,
+                  maxLines: 4,
 
-                    const SizedBox(height: 22),
+                  decoration: inputDecoration(
+                    label: 'Description',
+                    hint: 'Décrivez votre objet...',
+                    icon: Icons.description_outlined,
+                  ),
 
-                    // LOCATION
+                  validator: (value) {
+                    if (value == null ||
+                        value.trim().isEmpty) {
+                      return 'Veuillez saisir une description';
+                    }
 
-                    const Text(
-                      'Lieu de perte',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
+                    return null;
+                  },
+                ),
 
-                    const SizedBox(height: 10),
+                const SizedBox(height: 22),
 
-                    TextFormField(
-                      controller: locationController,
+                // LOCATION
 
-                      decoration: inputDecoration(
-                        label: 'Lieu de perte',
-                        hint: 'Ex : Faculté, bibliothèque...',
-                        icon: Icons.location_on_outlined,
-                      ),
+                const Text(
+                  'Lieu de perte',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
 
-                      validator: (value) {
-                        if (value == null ||
-                            value.trim().isEmpty) {
-                          return 'Veuillez saisir le lieu';
-                        }
+                const SizedBox(height: 10),
 
-                        return null;
-                      },
-                    ),
+                TextFormField(
+                  controller: locationController,
 
-                    const SizedBox(height: 22),
+                  decoration: inputDecoration(
+                    label: 'Lieu de perte',
+                    hint: 'Ex : Faculté, bibliothèque...',
+                    icon: Icons.location_on_outlined,
+                  ),
 
-                    // DATE
+                  validator: (value) {
+                    if (value == null ||
+                        value.trim().isEmpty) {
+                      return 'Veuillez saisir le lieu';
+                    }
 
-                    const Text(
-                      'Date de perte',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
+                    return null;
+                  },
+                ),
 
-                    const SizedBox(height: 10),
+                const SizedBox(height: 22),
 
-                    InkWell(
-                      onTap: selectDate,
+                // DATE
+
+                const Text(
+                  'Date de perte',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                InkWell(
+                  onTap: selectDate,
+                  borderRadius: BorderRadius.circular(14),
+
+                  child: Container(
+                    padding: const EdgeInsets.all(17),
+
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F7FC),
                       borderRadius: BorderRadius.circular(14),
 
-                      child: Container(
-                        padding: const EdgeInsets.all(17),
-
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF5F7FC),
-                          borderRadius: BorderRadius.circular(14),
-
-                          border: Border.all(
-                            color: const Color(0xFFE5E9F2),
-                          ),
-                        ),
-
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.calendar_month_outlined,
-                              color: primaryColor,
-                            ),
-
-                            const SizedBox(width: 12),
-
-                            Expanded(
-                              child: Text(
-                                '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
-
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-
-                            Icon(
-                              Icons.edit_calendar_outlined,
-                              color: primaryColor,
-                            ),
-                          ],
-                        ),
+                      border: Border.all(
+                        color: const Color(0xFFE5E9F2),
                       ),
                     ),
 
-                    const SizedBox(height: 30),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.calendar_month_outlined,
+                          color: primaryColor,
+                        ),
 
-                    // PUBLISH BUTTON
+                        const SizedBox(width: 12),
 
-                    SizedBox(
-                      width: double.infinity,
-                      height: 55,
+                        Expanded(
+                          child: Text(
+                            '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
 
-                      child: ElevatedButton(
-                        onPressed:
-                            isLoading ? null : publishLostItem,
-
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
 
-                        child: isLoading
+                        Icon(
+                          Icons.edit_calendar_outlined,
+                          color: primaryColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
-                            ? const SizedBox(
-                                height: 23,
-                                width: 23,
+                const SizedBox(height: 30),
 
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2.5,
-                                ),
-                              )
+                // PUBLISH BUTTON
 
-                            : const Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
 
-                                children: [
-                                  Icon(Icons.publish),
+                  child: ElevatedButton(
+                    onPressed:
+                        isLoading ? null : publishLostItem,
 
-                                  SizedBox(width: 10),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
 
-                                  Text(
-                                    'Publier l’annonce',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                  ],
+
+                    child: isLoading
+
+                        ? const SizedBox(
+                            height: 23,
+                            width: 23,
+
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          )
+
+                        : const Row(
+                            mainAxisAlignment:
+                                MainAxisAlignment.center,
+
+                            children: [
+                              Icon(Icons.publish),
+
+                              SizedBox(width: 10),
+
+                              Text(
+                                'Publier l’annonce',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ),
-              ),
+              ],
             ),
-
-            const SizedBox(height: 20),
-
-            const Center(
-              child: Text(
-                'Smart Campus • Lost & Found',
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 15),
-          ],
+          ),
         ),
-      ),
-    );
-  }
+
+        const SizedBox(height: 20),
+
+        const Center(
+          child: Text(
+            'Smart Campus • Lost & Found',
+            style: TextStyle(
+              color: Colors.grey,
+              fontSize: 12,
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 15),
+      ],
+    ),
+  ),
+);
+
+}
 }
