@@ -6,6 +6,7 @@ import 'lost_form.dart';
 import 'found_form.dart';
 import 'announcements_screen.dart';
 import 'profile/profile_screen.dart';
+import 'search/search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
 const HomeScreen({super.key});
