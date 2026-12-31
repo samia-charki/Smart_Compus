@@ -20,21 +20,18 @@ class ReportScreen extends StatefulWidget {
 }
 
 class _ReportScreenState extends State<ReportScreen> {
-
   final _formKey = GlobalKey<FormState>();
+  final TextEditingController _reasonController = TextEditingController();
 
-  String selectedReason = "Spam";
+  String selectedReason = 'Spam';
 
   final List<String> reasons = [
-    "Spam",
-    "Faux objet",
-    "Contenu inapproprié",
-    "Informations incorrectes",
-    "Autre",
+    'Spam',
+    'Faux objet',
+    'Contenu inapproprié',
+    'Informations incorrectes',
+    'Autre',
   ];
-
-  final TextEditingController _reasonController =
-      TextEditingController();
 
   @override
   void dispose() {
@@ -42,11 +39,44 @@ class _ReportScreenState extends State<ReportScreen> {
     super.dispose();
   }
 
+  Future<void> _signaler() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final comment = _reasonController.text.trim();
+
+    try {
+      final report = ReportModel(
+        id: '',
+        itemId: widget.itemId,
+        reporterId: widget.reporterId,
+        reason: comment.isEmpty
+            ? selectedReason
+            : '$selectedReason : $comment',
+        status: 'pending',
+        createdAt: Timestamp.now(),
+      );
+
+      await context
+          .read<ReportProvider>()
+          .sendReport(report)
+          .timeout(const Duration(seconds: 10));
+
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Signalement envoyé avec succès.')),
+      );
+      navigator.pop();
+    } catch (e) {
+      debugPrint('ERREUR SIGNALEMENT : $e');
+      messenger.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Signaler un objet"),
+        title: const Text('Signaler un objet'),
         centerTitle: true,
       ),
       body: Padding(
@@ -55,74 +85,36 @@ class _ReportScreenState extends State<ReportScreen> {
           key: _formKey,
           child: Column(
             children: [
-
               DropdownButtonFormField<String>(
-                value: selectedReason,
+                initialValue: selectedReason,
                 decoration: const InputDecoration(
-                  labelText: "Motif",
+                  labelText: 'Motif',
                   border: OutlineInputBorder(),
                 ),
                 items: reasons.map((reason) {
-                  return DropdownMenuItem(
-                    value: reason,
-                    child: Text(reason),
-                  );
+                  return DropdownMenuItem(value: reason, child: Text(reason));
                 }).toList(),
                 onChanged: (value) {
-                  setState(() {
-                    selectedReason = value!;
-                  });
+                  setState(() => selectedReason = value!);
                 },
               ),
-
               const SizedBox(height: 20),
-
               TextFormField(
                 controller: _reasonController,
                 maxLines: 4,
                 decoration: const InputDecoration(
-                  labelText: "Commentaire (optionnel)",
+                  labelText: 'Commentaire (optionnel)',
                   border: OutlineInputBorder(),
                 ),
               ),
-
               const SizedBox(height: 20),
-SizedBox(
-  width: double.infinity,
-  child: ElevatedButton(
-    onPressed: () async {
-
-      final report = ReportModel(
-        id: '',
-        itemId: widget.itemId,
-        reporterId: widget.reporterId,
-        reason: selectedReason +
-            (_reasonController.text.trim().isNotEmpty
-                ? " : ${_reasonController.text.trim()}"
-                : ""),
-        status: "pending",
-        createdAt: Timestamp.now(),
-      );
-
-      await context
-          .read<ReportProvider>()
-          .sendReport(report);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Signalement envoyé avec succès.",
-          ),
-        ),
-      );
-
-      Navigator.pop(context);
-    },
-    child: const Text("Signaler"),
-  ),
-),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _signaler,
+                  child: const Text('Signaler'),
+                ),
+              ),
             ],
           ),
         ),

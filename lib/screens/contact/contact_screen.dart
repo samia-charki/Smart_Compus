@@ -24,9 +24,7 @@ class ContactScreen extends StatefulWidget {
 }
 
 class _ContactScreenState extends State<ContactScreen> {
-  final TextEditingController _messageController =
-      TextEditingController();
-
+  final TextEditingController _messageController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   @override
@@ -35,44 +33,13 @@ class _ContactScreenState extends State<ContactScreen> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("Contact"),
-        centerTitle: true,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _messageController,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  labelText: "Votre message",
-                  hintText: "Écrivez votre message...",
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return "Veuillez saisir un message";
-                  }
-                  return null;
-                },
-              ),
+  Future<void> _envoyer() async {
+    if (!_formKey.currentState!.validate()) return;
 
-              const SizedBox(height: 20),
-SizedBox(
-  width: double.infinity,
-  child: ElevatedButton(
-    onPressed: () async {
-      if (!_formKey.currentState!.validate()) {
-        return;
-      }
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
 
+    try {
       final contact = ContactModel(
         id: '',
         itemId: widget.itemId,
@@ -86,22 +53,57 @@ SizedBox(
 
       await context
           .read<ContactProvider>()
-          .sendContactRequest(contact);
+          .sendContactRequest(contact)
+          .timeout(const Duration(seconds: 10));
 
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Demande envoyée avec succès."),
-        ),
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Demande envoyée avec succès.')),
       );
+      navigator.pop();
+    } catch (e) {
+      debugPrint('ERREUR ENVOI : $e');
+      messenger.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+    }
+  }
 
-      Navigator.pop(context);
-    },
-    child: const Text("Envoyer"),
-  ),
-),
-],
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Contact'),
+        centerTitle: true,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            children: [
+              TextFormField(
+                controller: _messageController,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Votre message',
+                  hintText: 'Écrivez votre message...',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Veuillez saisir un message';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _envoyer,
+                  child: const Text('Envoyer'),
+                ),
+              ),
+            ],
           ),
         ),
       ),

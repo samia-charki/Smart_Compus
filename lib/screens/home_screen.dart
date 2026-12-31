@@ -7,6 +7,9 @@ import 'found_form.dart';
 import 'announcements_screen.dart';
 import 'profile/profile_screen.dart';
 import 'search/search_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'contact/contact_screen.dart';
+import 'report/report_screen.dart';
 
 class HomeScreen extends StatefulWidget {
 const HomeScreen({super.key});
@@ -47,7 +50,24 @@ backgroundColor: backgroundColor,
       ],
     ),
 
-    actions: [
+        actions: [
+      // SEARCH BUTTON
+      IconButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const SearchScreen(
+                collectionName: 'LostItems',
+                title: 'Lost Items',
+              ),
+            ),
+          );
+        },
+        icon: const Icon(Icons.search_rounded),
+        tooltip: 'Rechercher',
+      ),
+
       IconButton(
         onPressed: () {},
         icon: const Icon(Icons.notifications_none_rounded),
@@ -520,92 +540,62 @@ fontSize: 13,
 );
 }
 
-// ITEM CARD
-Widget itemCard(LostItem item, Color color) {
-return Container(
-margin: const EdgeInsets.symmetric(
-horizontal: 20,
-vertical: 6,
-),
+  // ITEM CARD
+  Widget itemCard(LostItem item, Color color) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    // Bleu = objet perdu, violet = objet trouvé
+    final itemType = color == const Color(0xFF3157D5) ? 'lost' : 'found';
 
-  decoration: BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(17),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.035),
-        blurRadius: 10,
-        offset: const Offset(0, 3),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
       ),
-    ],
-  ),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.10),
+          child: Icon(Icons.inventory_2_outlined, color: color),
+        ),
+        title: Text(
+          item.title,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          '${item.location}\n${item.description}',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        isThreeLine: true,
+        trailing: PopupMenuButton<String>(
+          onSelected: (choice) {
+            if (uid == null || item.id == null) return;
 
-  child: ListTile(
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 15,
-      vertical: 10,
-    ),
-
-    leading: CircleAvatar(
-      radius: 25,
-      backgroundColor: color.withValues(alpha: 0.10),
-      child: Icon(
-        Icons.inventory_2_outlined,
-        color: color,
-        size: 23,
-      ),
-    ),
-
-    title: Text(
-      item.title,
-      style: const TextStyle(
-        fontWeight: FontWeight.bold,
-        fontSize: 15,
-        color: Color(0xFF202B45),
-      ),
-    ),
-
-    subtitle: Padding(
-      padding: const EdgeInsets.only(top: 7),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.location_on_outlined,
-                size: 15,
-                color: color,
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => choice == 'contact'
+                    ? ContactScreen(
+                        itemId: item.id!,
+                        itemType: itemType,
+                        senderId: uid,
+                        receiverId: item.userId,
+                      )
+                    : ReportScreen(
+                        itemId: item.id!,
+                        reporterId: uid,
+                      ),
               ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  item.location,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 5),
-
-          Text(
-            item.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.grey,
-              height: 1.4,
-            ),
-          ),
-        ],
+            );
+          },
+          itemBuilder: (_) => [
+            // Pas de "Contacter" sur ses propres objets
+            if (item.userId.isNotEmpty && item.userId != uid)
+              const PopupMenuItem(value: 'contact', child: Text('Contacter')),
+            const PopupMenuItem(value: 'report', child: Text('Signaler')),
+          ],
+        ),
       ),
-    ),
-
-    isThreeLine: true,
-  ),
-);
-
-}
+    );
+  }
 }
